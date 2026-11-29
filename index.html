@@ -195,6 +195,7 @@
 
     <h3>Ce que dit la chouette</h3>
     <div class="case"><input type="checkbox" id="direHeure"><label for="direHeure" style="margin:0">Dire l’heure et la date à chaque toucher</label></div>
+    <div class="case"><input type="checkbox" id="bipToucher"><label for="bipToucher" style="margin:0">Bip quand elle touche l’écran</label></div>
     <div id="blocVoix">
       <label for="voix">Voix (dans Chrome)</label>
       <select id="voix"></select>
@@ -211,6 +212,8 @@
         <button type="button" data-methode="B">Voix B</button>
         <button type="button" data-methode="C">Voix C</button>
         <button type="button" data-methode="D">Voix D</button>
+        <button type="button" data-methode="E">Voix E (Google)</button>
+        <button type="button" data-methode="F">Voix F (Google)</button>
       </div>
       <p class="aide" id="resultatVoix"></p>
     </div>
@@ -240,7 +243,7 @@
 
   /* ---------------- Réglages enregistrés sur l'appareil ---------------- */
   var CLE = 'chouette_v2';
-  var DEFAUT = { urlEcoute: '', urlDecrocher: '', direHeure: true, voix: '', pin: '2580', methodeVoix: 'A' };
+  var DEFAUT = { urlEcoute: '', urlDecrocher: '', direHeure: true, voix: '', pin: '2580', methodeVoix: 'A', bip: true };
   var reglages = (function () {
     try { var r = JSON.parse(localStorage.getItem(CLE) || '{}'); var o = {}; for (var k in DEFAUT) o[k] = (k in r) ? r[k] : DEFAUT[k]; return o; }
     catch (e) { return JSON.parse(JSON.stringify(DEFAUT)); }
@@ -266,6 +269,8 @@
         g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.14 + 0.22);
         o.connect(g); g.connect(audio.destination); o.start(t + i * 0.14); o.stop(t + i * 0.14 + 0.24);
       });
+      // On libère la sortie audio juste après le bip : sinon la voix grésille
+      setTimeout(function () { try { if (audio && audio.state === 'running') audio.suspend(); } catch (e) {} }, 450);
     } catch (e) {}
     try { if (navigator.vibrate) navigator.vibrate(montant ? [60, 40, 60] : 50); } catch (e) {}
   }
@@ -313,6 +318,8 @@
     if (methode === 'B') fully.textToSpeech(texte, 'fr_FR');
     else if (methode === 'C') fully.textToSpeech(texte, 'fr');
     else if (methode === 'D') fully.textToSpeech(texte, 'fr-FR', '');
+    else if (methode === 'E') fully.textToSpeech(texte, 'fr-FR', 'com.google.android.tts');
+    else if (methode === 'F') fully.textToSpeech(texte, 'fr_FR', 'com.google.android.tts');
     else fully.textToSpeech(texte);
   }
 
@@ -375,14 +382,16 @@
     if (etat === 'encours' || etat === 'ecoute') return;
 
     changerEtat('ecoute');
-    bip(false);
+    if (reglages.bip) bip(false);
     var texte = (reglages.direHeure ? phraseHeure() + ' ' : '') + 'Je t’écoute.';
-    parler(texte, function () {
-      if (etat !== 'ecoute') return;
-      appelerLien(reglages.urlEcoute);
-      // Si rien ne se passe, retour au repos après 25 secondes
-      minuterieEcoute = setTimeout(function () { if (etat === 'ecoute') changerEtat('repos'); }, 25000);
-    });
+    // La voix démarre après le bip (sinon les deux sons se mélangent et grésillent)
+    setTimeout(function () { if (etat === 'ecoute') parler(texte, apresParole); }, reglages.bip ? 600 : 50);
+  }
+  function apresParole() {
+    if (etat !== 'ecoute') return;
+    appelerLien(reglages.urlEcoute);
+    // Si rien ne se passe, retour au repos après 25 secondes
+    minuterieEcoute = setTimeout(function () { if (etat === 'ecoute') changerEtat('repos'); }, 25000);
   }
   scene.addEventListener('click', toucher);
 
@@ -463,10 +472,11 @@
   function ouvrirReglages() {
     var interfaceFully = !!(window.fully && typeof fully.textToSpeech === 'function');
     $('diag').innerHTML = 'Interface JavaScript de Fully : <b>' + (interfaceFully ? 'active ✓' : 'NON détectée ✗ (activer « Enable JavaScript Interface »)') + '</b><br>' +
-      'Voix du navigateur : ' + (('speechSynthesis' in window) ? 'disponible' : 'absente') + '<br>Version : v2.2';
+      'Voix du navigateur : ' + (('speechSynthesis' in window) ? 'disponible' : 'absente') + '<br>Version : v2.4';
     $('urlEcoute').value = reglages.urlEcoute;
     $('urlDecrocher').value = reglages.urlDecrocher;
     $('direHeure').checked = !!reglages.direHeure;
+    $('bipToucher').checked = reglages.bip !== false;
     $('nouveauPin').value = '';
     montrer('enregistre', false);
     remplirVoix();
@@ -476,6 +486,7 @@
     reglages.urlEcoute = $('urlEcoute').value.trim();
     reglages.urlDecrocher = $('urlDecrocher').value.trim();
     reglages.direHeure = $('direHeure').checked;
+    reglages.bip = $('bipToucher').checked;
     if ($('voix').value !== undefined) reglages.voix = $('voix').value;
     var np = $('nouveauPin').value.trim();
     if (/^\d{4,6}$/.test(np)) reglages.pin = np;
