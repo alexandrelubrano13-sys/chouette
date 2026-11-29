@@ -204,6 +204,17 @@
     <h3>Diagnostic</h3>
     <p class="aide" id="diag"></p>
 
+    <div id="blocTestsVoix">
+      <p class="aide">Si la chouette reste muette, essayez ces 4 façons de la faire parler. Celle qui marche est retenue automatiquement.</p>
+      <div class="ligne">
+        <button type="button" data-methode="A">Voix A</button>
+        <button type="button" data-methode="B">Voix B</button>
+        <button type="button" data-methode="C">Voix C</button>
+        <button type="button" data-methode="D">Voix D</button>
+      </div>
+      <p class="aide" id="resultatVoix"></p>
+    </div>
+
     <h3>Essais</h3>
     <div class="ligne">
       <button type="button" id="essaiAppel">Simuler un appel entrant</button>
@@ -229,7 +240,7 @@
 
   /* ---------------- Réglages enregistrés sur l'appareil ---------------- */
   var CLE = 'chouette_v2';
-  var DEFAUT = { urlEcoute: '', urlDecrocher: '', direHeure: true, voix: '', pin: '2580' };
+  var DEFAUT = { urlEcoute: '', urlDecrocher: '', direHeure: true, voix: '', pin: '2580', methodeVoix: 'A' };
   var reglages = (function () {
     try { var r = JSON.parse(localStorage.getItem(CLE) || '{}'); var o = {}; for (var k in DEFAUT) o[k] = (k in r) ? r[k] : DEFAUT[k]; return o; }
     catch (e) { return JSON.parse(JSON.stringify(DEFAUT)); }
@@ -279,7 +290,7 @@
     };
     try {
       if (window.fully && typeof fully.textToSpeech === 'function') {
-        fully.textToSpeech(texte, 'fr-FR');
+        voixFully(texte, reglages.methodeVoix);
         finParole = setTimeout(terminer, duree);
         return;
       }
@@ -295,6 +306,14 @@
       }
     } catch (e) {}
     finParole = setTimeout(terminer, duree + 1500);
+  }
+
+  // Différentes façons d'appeler la voix de Fully (selon la version de Fully)
+  function voixFully(texte, methode) {
+    if (methode === 'B') fully.textToSpeech(texte, 'fr_FR');
+    else if (methode === 'C') fully.textToSpeech(texte, 'fr');
+    else if (methode === 'D') fully.textToSpeech(texte, 'fr-FR', '');
+    else fully.textToSpeech(texte);
   }
 
   var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
@@ -444,7 +463,7 @@
   function ouvrirReglages() {
     var interfaceFully = !!(window.fully && typeof fully.textToSpeech === 'function');
     $('diag').innerHTML = 'Interface JavaScript de Fully : <b>' + (interfaceFully ? 'active ✓' : 'NON détectée ✗ (activer « Enable JavaScript Interface »)') + '</b><br>' +
-      'Voix du navigateur : ' + (('speechSynthesis' in window) ? 'disponible' : 'absente') + '<br>Version : v2.1';
+      'Voix du navigateur : ' + (('speechSynthesis' in window) ? 'disponible' : 'absente') + '<br>Version : v2.2';
     $('urlEcoute').value = reglages.urlEcoute;
     $('urlDecrocher').value = reglages.urlDecrocher;
     $('direHeure').checked = !!reglages.direHeure;
@@ -466,6 +485,19 @@
   $('fermer').addEventListener('click', function () { montrer('fenReglages', false); changerEtat('repos'); });
   $('essaiAppel').addEventListener('click', function () { montrer('fenReglages', false); changerEtat('appel', 'Doudou'); });
   $('essaiEnCours').addEventListener('click', function () { montrer('fenReglages', false); changerEtat('encours', 'Doudou'); });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-methode]'), function (b) {
+    b.addEventListener('click', function () {
+      var m = b.getAttribute('data-methode');
+      try {
+        if (!window.fully) throw new Error('interface Fully absente');
+        voixFully('Voix ' + m + '. Bonjour, je suis la chouette.', m);
+        reglages.methodeVoix = m; sauver();
+        $('resultatVoix').textContent = 'Voix ' + m + ' envoyée et retenue. Vous l\u2019entendez ? Sinon, essayez la suivante.';
+      } catch (e) {
+        $('resultatVoix').textContent = 'Voix ' + m + ' : erreur « ' + (e && e.message ? e.message : e) + ' »';
+      }
+    });
+  });
   $('essaiVoix').addEventListener('click', function () { parler(phraseHeure() + ' Je t’écoute.'); });
   [$('fenPin'), $('fenReglages')].forEach(function (f) { f.addEventListener('click', function (e) { e.stopPropagation(); }); });
 
