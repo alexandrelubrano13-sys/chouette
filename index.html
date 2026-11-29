@@ -1,0 +1,470 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>La Chouette</title>
+<style>
+  /* La Chouette v2 : écran unique pour Fully Kiosk. Fichier autonome, sans internet sauf pour les liens MacroDroid. */
+  :root {
+    --nuit: #04100f;       /* fond au repos */
+    --ecoute: #ffffff;     /* fond quand elle écoute */
+    --lagon: #14b8a6;      /* ondes et rappels */
+    --appel: #facc15;      /* fond appel entrant */
+    --appel-fort: #fde047;
+    --encours: #04150f;
+    --vert: #10b981;
+    --texte-clair: #ffffff;
+    --texte-fonce: #000000;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--nuit); font-family: system-ui, 'Segoe UI', Roboto, sans-serif; touch-action: manipulation; }
+
+  #scene { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--nuit); transition: background .35s ease; cursor: pointer; }
+  #scene[data-etat="ecoute"] { background: var(--ecoute); }
+  #scene[data-etat="appel"] { background: var(--appel); animation: pulseAppel 1.4s infinite; }
+  #scene[data-etat="encours"] { background: var(--encours); box-shadow: inset 0 0 0 14px var(--vert); }
+  @keyframes pulseAppel { 50% { background: var(--appel-fort); } }
+
+  .masque { display: none !important; }
+
+  /* Chouette */
+  #chouette { width: min(88vw, 70vh); position: relative; z-index: 2; transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
+  #chouette svg { width: 100%; display: block; }
+  #scene[data-etat="ecoute"] #chouette { transform: scale(1.1); }
+  .corps { transform-origin: 100px 150px; animation: respire 4.2s infinite ease-in-out; }
+  @keyframes respire { 50% { transform: scale(1.015) translateY(-2px); } }
+  .aile { transition: transform .45s cubic-bezier(.34, 1.56, .64, 1); }
+  .aile-g { transform-origin: 62px 120px; }
+  .aile-d { transform-origin: 138px 120px; }
+  #scene[data-etat="ecoute"] .aile-g { transform: rotate(52deg); }
+  #scene[data-etat="ecoute"] .aile-d { transform: rotate(-52deg); }
+  .oeil { transition: transform .35s cubic-bezier(.34, 1.56, .64, 1); }
+  #scene[data-etat="ecoute"] .oeil-g { transform: translate(74px, 84px) scale(1.22) translate(-74px, -84px); }
+  #scene[data-etat="ecoute"] .oeil-d { transform: translate(126px, 84px) scale(1.22) translate(-126px, -84px); }
+  .paupiere { transform: translateY(-60px); transition: transform .1s; }
+  #chouette.cligne .paupiere { transform: translateY(0); }
+  #scene[data-etat="ecoute"] .paupiere { transform: translateY(-60px) !important; }
+  #scene.parle .bec-bas { animation: bec .26s infinite; transform-origin: 100px 100px; }
+  @keyframes bec { 50% { transform: translateY(4px); } }
+
+  /* Écoute */
+  #ondes { position: absolute; inset: 0; z-index: 1; pointer-events: none; color: var(--lagon); }
+  #ondes span { position: absolute; left: 50%; top: 50%; width: 130vmin; height: 130vmin; border-radius: 50%; border: 14px solid currentColor; transform: translate(-50%, -50%) scale(.2); opacity: 0; animation: onde 1.8s infinite ease-out; }
+  #ondes span:nth-child(2) { animation-delay: .6s; }
+  #ondes span:nth-child(3) { animation-delay: 1.2s; }
+  @keyframes onde { 0% { transform: translate(-50%, -50%) scale(.25); opacity: .9; } 100% { transform: translate(-50%, -50%) scale(1.2); opacity: 0; } }
+  #motParle { position: absolute; top: 7vh; left: 0; right: 0; text-align: center; font-weight: 900; font-size: min(20vw, 13vh); letter-spacing: .05em; color: var(--texte-fonce); z-index: 3; line-height: 1; }
+  #sousParle { position: absolute; bottom: 8vh; left: 0; right: 0; text-align: center; font-weight: 800; font-size: min(7vw, 4.5vh); color: var(--texte-fonce); z-index: 3; }
+
+  /* Sous-titre de ce qu'elle dit */
+  #soustitre { position: absolute; left: 4vw; right: 4vw; bottom: 4vh; background: rgba(0,0,0,.88); border: 5px solid var(--lagon); border-radius: 26px; padding: 2vh 4vw; text-align: center; color: #ccfbf1; font-weight: 800; font-size: min(6.5vw, 4.2vh); line-height: 1.25; z-index: 3; }
+
+  /* Appel entrant / en cours */
+  .grandEcran { text-align: center; padding: 0 6vw; display: flex; flex-direction: column; gap: 3vh; z-index: 3; }
+  .grandEcran .etiquette { font-weight: 900; font-size: min(8vw, 5vh); text-transform: uppercase; letter-spacing: .05em; }
+  .grandEcran .nom { font-weight: 900; font-size: min(18vw, 12vh); text-transform: uppercase; line-height: 1.02; overflow-wrap: anywhere; }
+  .grandEcran .consigne { font-weight: 800; font-size: min(7vw, 4.5vh); }
+  #vueAppel { color: var(--texte-fonce); }
+  #vueEnCours { color: var(--texte-clair); }
+  #chrono { font-weight: 900; font-size: min(16vw, 10vh); color: var(--appel); font-variant-numeric: tabular-nums; }
+
+  /* Accès administration : coin haut-gauche, appui long 4 s */
+  #coinAdmin { position: fixed; top: 0; left: 0; width: 90px; height: 90px; z-index: 20; }
+  #anneau { position: fixed; top: 14px; left: 14px; width: 62px; height: 62px; z-index: 21; pointer-events: none; opacity: 0; transition: opacity .2s; }
+  #anneau.visible { opacity: .9; }
+
+  /* Fenêtres d'administration (pour la famille) */
+  .fenetre { position: fixed; inset: 0; z-index: 50; background: rgba(0,0,0,.92); display: flex; align-items: center; justify-content: center; padding: 16px; cursor: default; }
+  .carte { width: 100%; max-width: 560px; max-height: 94vh; overflow-y: auto; background: #12161d; color: #f1f5f9; border: 2px solid #334155; border-radius: 20px; padding: 20px; font-size: 16px; user-select: text; -webkit-user-select: text; }
+  .carte h2 { margin: 0 0 12px; font-size: 20px; color: var(--appel); }
+  .carte h3 { margin: 18px 0 8px; font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: #94a3b8; }
+  .carte label { display: block; font-weight: 700; font-size: 14px; margin: 10px 0 4px; }
+  .carte input[type="text"], .carte input[type="password"], .carte select { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid #475569; background: #0b0f14; color: #fff; font-size: 15px; }
+  .carte .ligne { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+  .carte button { padding: 11px 14px; border-radius: 10px; border: 1px solid #475569; background: #1e293b; color: #fff; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .carte button.principal { background: var(--appel); color: #000; border-color: var(--appel); }
+  .carte .aide { font-size: 13.5px; color: #94a3b8; margin-top: 4px; line-height: 1.4; }
+  .carte .ok { color: #34d399; font-weight: 700; font-size: 14px; }
+  .pave { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; }
+  .pave button { font-size: 28px; padding: 18px 0; }
+  #pinAffiche { text-align: center; font-size: 34px; letter-spacing: .4em; min-height: 44px; margin-top: 6px; }
+  .case { display: flex; gap: 10px; align-items: center; margin-top: 10px; font-weight: 700; }
+  .case input { width: 22px; height: 22px; }
+</style>
+</head>
+<body>
+
+<main id="scene" data-etat="repos" aria-label="La chouette. Touchez l'écran pour parler.">
+  <div id="ondes" class="masque"><span></span><span></span><span></span></div>
+  <div id="motParle" class="masque">PARLE</div>
+
+  <div id="chouette">
+    <svg viewBox="-20 -10 240 224" aria-hidden="true">
+      <path d="M18 202 Q100 188 182 204" stroke="#8a6a4a" stroke-width="10" stroke-linecap="round" fill="none"/>
+      <g class="corps">
+        <g class="aile aile-g">
+          <path d="M64 112 C30 128 26 182 58 198 C68 182 72 152 70 122 Z" fill="#eef2f6" stroke="#0b1220" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M44 140 q5 3 10 0 M42 158 q5 3 10 0 M46 176 q5 3 10 0" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <g class="aile aile-d">
+          <path d="M136 112 C170 128 174 182 142 198 C132 182 128 152 130 122 Z" fill="#eef2f6" stroke="#0b1220" stroke-width="4" stroke-linejoin="round"/>
+          <path d="M146 140 q5 3 10 0 M148 158 q5 3 10 0 M144 176 q5 3 10 0" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/>
+        </g>
+        <ellipse cx="100" cy="146" rx="58" ry="56" fill="#f8fafc" stroke="#0b1220" stroke-width="4"/>
+        <ellipse cx="100" cy="152" rx="36" ry="40" fill="#ffffff"/>
+        <path d="M78 132 q5 4 10 0 M96 128 q5 4 10 0 M114 134 q5 4 10 0 M84 150 q5 4 10 0 M104 148 q5 4 10 0 M120 156 q4 3 8 0 M76 166 q5 4 10 0 M94 170 q5 4 10 0 M112 172 q5 4 10 0" fill="none" stroke="#111827" stroke-width="3" stroke-linecap="round"/>
+        <ellipse cx="100" cy="84" rx="70" ry="60" fill="#ffffff" stroke="#0b1220" stroke-width="4"/>
+        <path d="M62 46 q4 3 8 0 M84 38 q4 3 8 0 M108 38 q4 3 8 0 M130 46 q4 3 8 0 M46 70 q3 3 6 0 M148 70 q3 3 6 0" fill="none" stroke="#111827" stroke-width="2.5" stroke-linecap="round"/>
+        <clipPath id="cg"><circle cx="74" cy="84" r="25"/></clipPath>
+        <clipPath id="cd"><circle cx="126" cy="84" r="25"/></clipPath>
+        <g class="oeil oeil-g">
+          <circle cx="74" cy="84" r="32" fill="#ffffff" stroke="#0b1220" stroke-width="2"/>
+          <g clip-path="url(#cg)">
+            <circle cx="74" cy="84" r="25" fill="#ffffff"/>
+            <circle cx="74" cy="84" r="21" fill="#facc15"/>
+            <circle cx="74" cy="84" r="12" fill="#000000"/>
+            <circle cx="68" cy="77" r="5" fill="#ffffff"/>
+            <rect class="paupiere" x="47" y="57" width="54" height="54" fill="#ffffff"/>
+          </g>
+          <circle cx="74" cy="84" r="25" fill="none" stroke="#0b1220" stroke-width="3"/>
+        </g>
+        <g class="oeil oeil-d">
+          <circle cx="126" cy="84" r="32" fill="#ffffff" stroke="#0b1220" stroke-width="2"/>
+          <g clip-path="url(#cd)">
+            <circle cx="126" cy="84" r="25" fill="#ffffff"/>
+            <circle cx="126" cy="84" r="21" fill="#facc15"/>
+            <circle cx="126" cy="84" r="12" fill="#000000"/>
+            <circle cx="120" cy="77" r="5" fill="#ffffff"/>
+            <rect class="paupiere" x="99" y="57" width="54" height="54" fill="#ffffff"/>
+          </g>
+          <circle cx="126" cy="84" r="25" fill="none" stroke="#0b1220" stroke-width="3"/>
+        </g>
+        <polygon class="bec-bas" points="93,102 107,102 100,116" fill="#111827"/>
+        <path d="M88 96 Q100 91 112 96 L100 112 Z" fill="#1f2937" stroke="#0b1220" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M80 198 v8 M88 198 v8 M112 198 v8 M120 198 v8" stroke="#e5e7eb" stroke-width="5" stroke-linecap="round"/>
+      </g>
+    </svg>
+  </div>
+
+  <div id="sousParle" class="masque">Je t’écoute…</div>
+  <div id="soustitre" class="masque"></div>
+
+  <div id="vueAppel" class="grandEcran masque">
+    <div class="etiquette">Appel de</div>
+    <div class="nom" id="nomAppel">—</div>
+    <div class="consigne">Touche l’écran pour décrocher</div>
+  </div>
+
+  <div id="vueEnCours" class="grandEcran masque">
+    <div class="etiquette">En appel avec</div>
+    <div class="nom" id="nomEnCours">—</div>
+    <div id="chrono">00:00</div>
+  </div>
+</main>
+
+<div id="coinAdmin" aria-hidden="true"></div>
+<svg id="anneau" viewBox="0 0 100 100" aria-hidden="true">
+  <circle cx="50" cy="50" r="40" fill="rgba(0,0,0,.6)" stroke="rgba(255,255,255,.25)" stroke-width="10"/>
+  <circle id="arc" cx="50" cy="50" r="40" fill="none" stroke="#facc15" stroke-width="10" stroke-linecap="round" stroke-dasharray="251.3" stroke-dashoffset="251.3" transform="rotate(-90 50 50)"/>
+</svg>
+
+<!-- Code PIN -->
+<div id="fenPin" class="fenetre masque">
+  <div class="carte" style="max-width:360px;">
+    <h2>Code de la famille</h2>
+    <div id="pinAffiche"></div>
+    <div class="pave" id="pave"></div>
+    <div class="ligne"><button type="button" id="pinAnnuler">Annuler</button></div>
+  </div>
+</div>
+
+<!-- Réglages -->
+<div id="fenReglages" class="fenetre masque">
+  <div class="carte">
+    <h2>Réglages de la Chouette</h2>
+
+    <h3>Liens MacroDroid</h3>
+    <label for="urlEcoute">Lien « ecoute » (ouvre Gemini)</label>
+    <input type="text" id="urlEcoute" placeholder="https://trigger.macrodroid.com/…/ecoute">
+    <label for="urlDecrocher">Lien « decrocher » (répond à l’appel + haut-parleur)</label>
+    <input type="text" id="urlDecrocher" placeholder="https://trigger.macrodroid.com/…/decrocher">
+    <p class="aide">Ces liens restent sur cet appareil. Ils ne sont écrits nulle part ailleurs.</p>
+
+    <h3>Ce que dit la chouette</h3>
+    <div class="case"><input type="checkbox" id="direHeure"><label for="direHeure" style="margin:0">Dire l’heure et la date à chaque toucher</label></div>
+    <div id="blocVoix">
+      <label for="voix">Voix (dans Chrome)</label>
+      <select id="voix"></select>
+      <p class="aide">Dans Fully Kiosk, la chouette utilise la voix d’Android : choisissez une voix d’homme dans Paramètres → Accessibilité → Synthèse vocale.</p>
+    </div>
+
+    <h3>Essais</h3>
+    <div class="ligne">
+      <button type="button" id="essaiAppel">Simuler un appel entrant</button>
+      <button type="button" id="essaiEnCours">Simuler un appel en cours</button>
+      <button type="button" id="essaiVoix">Tester la voix</button>
+    </div>
+
+    <h3>Code de la famille</h3>
+    <label for="nouveauPin">Nouveau code (4 chiffres)</label>
+    <input type="password" id="nouveauPin" inputmode="numeric" maxlength="6" placeholder="Laisser vide pour garder le code actuel">
+
+    <div class="ligne" style="margin-top:18px;">
+      <button type="button" class="principal" id="enregistrer">Enregistrer</button>
+      <button type="button" id="fermer">Fermer</button>
+    </div>
+    <p class="ok masque" id="enregistre">✓ Réglages enregistrés</p>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------------- Réglages enregistrés sur l'appareil ---------------- */
+  var CLE = 'chouette_v2';
+  var DEFAUT = { urlEcoute: '', urlDecrocher: '', direHeure: true, voix: '', pin: '2580' };
+  var reglages = (function () {
+    try { var r = JSON.parse(localStorage.getItem(CLE) || '{}'); var o = {}; for (var k in DEFAUT) o[k] = (k in r) ? r[k] : DEFAUT[k]; return o; }
+    catch (e) { return JSON.parse(JSON.stringify(DEFAUT)); }
+  })();
+  function sauver() { try { localStorage.setItem(CLE, JSON.stringify(reglages)); } catch (e) {} }
+
+  var $ = function (id) { return document.getElementById(id); };
+  var scene = $('scene'), chouette = $('chouette');
+  var etat = 'repos', minuterieEcoute = null, chronoId = null, finParole = null;
+
+  /* ---------------- Sons ---------------- */
+  var audio = null;
+  function bip(montant) {
+    try {
+      if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === 'suspended') audio.resume();
+      var t = audio.currentTime;
+      (montant ? [660, 990] : [880]).forEach(function (f, i) {
+        var o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = f; o.type = 'sine';
+        g.gain.setValueAtTime(0.0001, t + i * 0.14);
+        g.gain.exponentialRampToValueAtTime(0.35, t + i * 0.14 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.14 + 0.22);
+        o.connect(g); g.connect(audio.destination); o.start(t + i * 0.14); o.stop(t + i * 0.14 + 0.24);
+      });
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate(montant ? [60, 40, 60] : 50); } catch (e) {}
+  }
+
+  /* ---------------- Voix ----------------
+     Dans Fully Kiosk : fully.textToSpeech (voix d'Android).
+     Dans Chrome : speechSynthesis (voix choisie dans les réglages). */
+  function parler(texte, ensuite) {
+    clearTimeout(finParole);
+    $('soustitre').textContent = texte;
+    $('soustitre').classList.remove('masque');
+    $('sousParle').classList.add('masque');
+    scene.classList.add('parle');
+    var duree = Math.max(1500, texte.length * 75);
+    var fini = false;
+    var terminer = function () {
+      if (fini) return; fini = true;
+      scene.classList.remove('parle');
+      if (etat === 'repos') $('soustitre').classList.add('masque');
+      if (etat === 'ecoute') { $('soustitre').classList.add('masque'); $('sousParle').classList.remove('masque'); }
+      if (ensuite) ensuite();
+    };
+    try {
+      if (window.fully && typeof fully.textToSpeech === 'function') {
+        fully.textToSpeech(texte, 'fr-FR');
+        finParole = setTimeout(terminer, duree);
+        return;
+      }
+      if ('speechSynthesis' in window) {
+        speechSynthesis.cancel();
+        var u = new SpeechSynthesisUtterance(texte);
+        u.lang = 'fr-FR'; u.rate = 0.95;
+        var v = speechSynthesis.getVoices().filter(function (x) { return x.name === reglages.voix; })[0]
+             || speechSynthesis.getVoices().filter(function (x) { return /^fr/i.test(x.lang); })[0];
+        if (v) u.voice = v;
+        u.onend = terminer; u.onerror = terminer;
+        speechSynthesis.speak(u);
+      }
+    } catch (e) {}
+    finParole = setTimeout(terminer, duree + 1500);
+  }
+
+  var JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  function phraseHeure() {
+    var d = new Date(), h = d.getHours(), m = d.getMinutes();
+    var heure = h === 0 ? 'minuit' : h === 12 ? 'midi' : h + (h === 1 ? ' heure' : ' heures');
+    if (m) heure += ' ' + m;
+    return 'Il est ' + heure + '. Nous sommes ' + JOURS[d.getDay()] + ' ' + (d.getDate() === 1 ? '1er' : d.getDate()) + ' ' + MOIS[d.getMonth()] + '.';
+  }
+
+  /* ---------------- Liens MacroDroid ---------------- */
+  function appelerLien(url) {
+    if (!url) return false;
+    // Un seul appel par toucher (sinon la macro se lancerait deux fois)
+    try { fetch(url, { mode: 'no-cors', cache: 'no-store' }).catch(function () {
+      try { var img = new Image(); img.src = url + (url.indexOf('?') < 0 ? '?' : '&') + 't=' + Date.now(); } catch (e) {}
+    }); }
+    catch (e) { try { var img2 = new Image(); img2.src = url; } catch (e2) {} }
+    return true;
+  }
+
+  /* ---------------- États de l'écran ---------------- */
+  function montrer(id, oui) { $(id).classList.toggle('masque', !oui); }
+  function changerEtat(nouvel, nom) {
+    etat = nouvel;
+    scene.dataset.etat = nouvel;
+    clearTimeout(minuterieEcoute);
+    var ecoute = nouvel === 'ecoute', appel = nouvel === 'appel', encours = nouvel === 'encours';
+    montrer('ondes', ecoute); montrer('motParle', ecoute); montrer('sousParle', ecoute);
+    montrer('chouette', !appel && !encours);
+    montrer('vueAppel', appel); montrer('vueEnCours', encours);
+    if (!ecoute && nouvel !== 'repos') montrer('soustitre', false);
+    if (nouvel === 'repos') montrer('soustitre', false);
+    if (appel) $('nomAppel').textContent = nom || 'Inconnu';
+    if (encours) { $('nomEnCours').textContent = nom || ''; demarrerChrono(); } else arreterChrono();
+  }
+
+  function demarrerChrono() {
+    arreterChrono();
+    var s = 0; $('chrono').textContent = '00:00';
+    chronoId = setInterval(function () { s++; $('chrono').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); }, 1000);
+  }
+  function arreterChrono() { if (chronoId) { clearInterval(chronoId); chronoId = null; } }
+
+  /* Elle touche l'écran */
+  var dernierToucher = 0;
+  function toucher() {
+    var maintenant = Date.now();
+    if (maintenant - dernierToucher < 700) return;   // ignore les touchers en rafale
+    dernierToucher = maintenant;
+
+    if (etat === 'appel') {
+      bip(true);
+      appelerLien(reglages.urlDecrocher);
+      changerEtat('encours', $('nomAppel').textContent);
+      return;
+    }
+    if (etat === 'encours' || etat === 'ecoute') return;
+
+    changerEtat('ecoute');
+    bip(false);
+    var texte = (reglages.direHeure ? phraseHeure() + ' ' : '') + 'Je t’écoute.';
+    parler(texte, function () {
+      if (etat !== 'ecoute') return;
+      appelerLien(reglages.urlEcoute);
+      // Si rien ne se passe, retour au repos après 25 secondes
+      minuterieEcoute = setTimeout(function () { if (etat === 'ecoute') changerEtat('repos'); }, 25000);
+    });
+  }
+  scene.addEventListener('click', toucher);
+
+  // Quand on revient sur la chouette (Gemini fermé, appel terminé…), elle se remet au repos
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden && etat === 'ecoute') setTimeout(function () { if (etat === 'ecoute') changerEtat('repos'); }, 1200);
+  });
+
+  /* ---------------- Commandes reçues de MacroDroid ----------------
+     MacroDroid peut afficher un état en ouvrant la page avec :
+       #appel=Doudou   → écran jaune « Appel de Doudou »
+       #encours=Doudou → écran « En appel avec Doudou »
+       #repos          → la chouette au repos                         */
+  function lireAdresse() {
+    var h = decodeURIComponent((location.hash || '').replace(/^#/, ''));
+    if (!h) return;
+    var m = h.match(/^(appel|encours)=(.*)$/);
+    if (m) changerEtat(m[1], m[2]);
+    else if (h === 'repos') changerEtat('repos');
+  }
+  window.addEventListener('hashchange', lireAdresse);
+  window.chouette = {
+    appel: function (nom) { changerEtat('appel', nom); },
+    enCours: function (nom) { changerEtat('encours', nom); },
+    repos: function () { changerEtat('repos'); }
+  };
+
+  /* ---------------- Clignements ---------------- */
+  (function cligner() {
+    setTimeout(function () {
+      if (etat === 'repos') { chouette.classList.add('cligne'); setTimeout(function () { chouette.classList.remove('cligne'); }, 130); }
+      cligner();
+    }, 3000 + Math.random() * 2500);
+  })();
+
+  /* ---------------- Administration : appui long 4 s dans le coin haut-gauche + code ---------------- */
+  var coin = $('coinAdmin'), anneau = $('anneau'), arc = $('arc');
+  var debutAppui = 0, animAppui = null, minuterieAppui = null;
+  function annulerAppui() { clearTimeout(minuterieAppui); cancelAnimationFrame(animAppui); anneau.classList.remove('visible'); arc.style.strokeDashoffset = '251.3'; }
+  coin.addEventListener('pointerdown', function (e) {
+    e.stopPropagation();
+    debutAppui = Date.now(); anneau.classList.add('visible');
+    (function anim() { var p = Math.min(1, (Date.now() - debutAppui) / 4000); arc.style.strokeDashoffset = String(251.3 * (1 - p)); if (p < 1) animAppui = requestAnimationFrame(anim); })();
+    minuterieAppui = setTimeout(function () { annulerAppui(); ouvrirPin(); }, 4000);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { coin.addEventListener(ev, annulerAppui); });
+  coin.addEventListener('click', function (e) { e.stopPropagation(); });
+
+  var saisie = '';
+  function ouvrirPin() { saisie = ''; $('pinAffiche').textContent = ''; montrer('fenPin', true); }
+  (function construirePave() {
+    var touches = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '⌫', '0', 'OK'];
+    touches.forEach(function (t) {
+      var b = document.createElement('button'); b.type = 'button'; b.textContent = t;
+      b.addEventListener('click', function () {
+        if (t === '⌫') saisie = saisie.slice(0, -1);
+        else if (t === 'OK') { verifierPin(); return; }
+        else if (saisie.length < 6) saisie += t;
+        $('pinAffiche').textContent = '•'.repeat(saisie.length);
+      });
+      $('pave').appendChild(b);
+    });
+  })();
+  function verifierPin() {
+    if (saisie === String(reglages.pin)) { montrer('fenPin', false); ouvrirReglages(); }
+    else { $('pinAffiche').textContent = '✗'; saisie = ''; }
+  }
+  $('pinAnnuler').addEventListener('click', function () { montrer('fenPin', false); });
+
+  function remplirVoix() {
+    var sel = $('voix');
+    if (window.fully || !('speechSynthesis' in window)) { montrer('blocVoix', !!(window.fully)); sel.innerHTML = ''; return; }
+    var vs = speechSynthesis.getVoices().filter(function (v) { return /^fr/i.test(v.lang); });
+    sel.innerHTML = '<option value="">Voix française par défaut</option>' + vs.map(function (v) {
+      return '<option value="' + v.name.replace(/"/g, '&quot;') + '"' + (v.name === reglages.voix ? ' selected' : '') + '>' + v.name + '</option>';
+    }).join('');
+  }
+  function ouvrirReglages() {
+    $('urlEcoute').value = reglages.urlEcoute;
+    $('urlDecrocher').value = reglages.urlDecrocher;
+    $('direHeure').checked = !!reglages.direHeure;
+    $('nouveauPin').value = '';
+    montrer('enregistre', false);
+    remplirVoix();
+    montrer('fenReglages', true);
+  }
+  $('enregistrer').addEventListener('click', function () {
+    reglages.urlEcoute = $('urlEcoute').value.trim();
+    reglages.urlDecrocher = $('urlDecrocher').value.trim();
+    reglages.direHeure = $('direHeure').checked;
+    if ($('voix').value !== undefined) reglages.voix = $('voix').value;
+    var np = $('nouveauPin').value.trim();
+    if (/^\d{4,6}$/.test(np)) reglages.pin = np;
+    sauver();
+    montrer('enregistre', true);
+  });
+  $('fermer').addEventListener('click', function () { montrer('fenReglages', false); changerEtat('repos'); });
+  $('essaiAppel').addEventListener('click', function () { montrer('fenReglages', false); changerEtat('appel', 'Doudou'); });
+  $('essaiEnCours').addEventListener('click', function () { montrer('fenReglages', false); changerEtat('encours', 'Doudou'); });
+  $('essaiVoix').addEventListener('click', function () { parler(phraseHeure() + ' Je t’écoute.'); });
+  [$('fenPin'), $('fenReglages')].forEach(function (f) { f.addEventListener('click', function (e) { e.stopPropagation(); }); });
+
+  try { if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.onvoiceschanged = remplirVoix; } } catch (e) {}
+  changerEtat('repos');
+  lireAdresse();
+})();
+</script>
+</body>
+</html>
