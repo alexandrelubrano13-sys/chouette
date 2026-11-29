@@ -3,9 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="only light">
 <title>La Chouette</title>
 <style>
   /* La Chouette v2 : écran unique pour Fully Kiosk. Fichier autonome, sans internet sauf pour les liens MacroDroid. */
+    :root { color-scheme: only light; }
   :root {
     --nuit: #04100f;       /* fond au repos */
     --ecoute: #ffffff;     /* fond quand elle écoute */
@@ -198,6 +200,9 @@
       <select id="voix"></select>
       <p class="aide">Dans Fully Kiosk, la chouette utilise la voix d’Android : choisissez une voix d’homme dans Paramètres → Accessibilité → Synthèse vocale.</p>
     </div>
+
+    <h3>Diagnostic</h3>
+    <p class="aide" id="diag"></p>
 
     <h3>Essais</h3>
     <div class="ligne">
@@ -437,6 +442,9 @@
     }).join('');
   }
   function ouvrirReglages() {
+    var interfaceFully = !!(window.fully && typeof fully.textToSpeech === 'function');
+    $('diag').innerHTML = 'Interface JavaScript de Fully : <b>' + (interfaceFully ? 'active ✓' : 'NON détectée ✗ (activer « Enable JavaScript Interface »)') + '</b><br>' +
+      'Voix du navigateur : ' + (('speechSynthesis' in window) ? 'disponible' : 'absente') + '<br>Version : v2.1';
     $('urlEcoute').value = reglages.urlEcoute;
     $('urlDecrocher').value = reglages.urlDecrocher;
     $('direHeure').checked = !!reglages.direHeure;
