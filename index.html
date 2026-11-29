@@ -6,7 +6,7 @@
 <meta name="color-scheme" content="only light">
 <title>La Chouette</title>
 <style>
-  /* La Chouette v2 : écran unique pour Fully Kiosk. Fichier autonome, sans internet sauf pour les liens MacroDroid. */
+  /* La Chouette v3 : écran unique pour Fully Kiosk. Elle écoute elle-même (micro) et comprend grâce à l’API Gemini. */
     :root { color-scheme: only light; }
   :root {
     --nuit: #04100f;       /* fond au repos */
@@ -27,6 +27,11 @@
   #scene[data-etat="appel"] { background: var(--appel); animation: pulseAppel 1.4s infinite; }
   #scene[data-etat="encours"] { background: var(--encours); box-shadow: inset 0 0 0 14px var(--vert); }
   @keyframes pulseAppel { 50% { background: var(--appel-fort); } }
+  /* Elle réfléchit (la phrase part chez Gemini) */
+  #scene[data-etat="pense"] { background: var(--nuit); }
+  #scene[data-etat="pense"] #chouette { animation: penche 1.6s infinite ease-in-out; }
+  @keyframes penche { 0%, 100% { transform: rotate(-6deg); } 50% { transform: rotate(6deg); } }
+  #entendu { position: absolute; top: 4vh; left: 5vw; right: 5vw; text-align: center; color: #99f6e4; font-weight: 700; font-size: min(5vw, 3.2vh); line-height: 1.3; z-index: 3; font-style: italic; }
 
   .masque { display: none !important; }
 
@@ -93,6 +98,8 @@
   #pinAffiche { text-align: center; font-size: 34px; letter-spacing: .4em; min-height: 44px; margin-top: 6px; }
   .case { display: flex; gap: 10px; align-items: center; margin-top: 10px; font-weight: 700; }
   .case input { width: 22px; height: 22px; }
+  .carte textarea { width: 100%; min-height: 140px; padding: 11px 12px; border-radius: 10px; border: 1px solid #475569; background: #0b0f14; color: #fff; font-size: 15px; font-family: inherit; line-height: 1.5; }
+  .carte pre { white-space: pre-wrap; word-break: break-word; background: #0b0f14; border: 1px solid #334155; border-radius: 10px; padding: 10px; font-size: 12.5px; color: #cbd5e1; margin: 6px 0 0; }
 </style>
 </head>
 <body>
@@ -100,6 +107,7 @@
 <main id="scene" data-etat="repos" aria-label="La chouette. Touchez l'écran pour parler.">
   <div id="ondes" class="masque"><span></span><span></span><span></span></div>
   <div id="motParle" class="masque">PARLE</div>
+  <div id="entendu" class="masque"></div>
 
   <div id="chouette">
     <svg viewBox="-20 -10 240 224" aria-hidden="true">
@@ -186,8 +194,44 @@
   <div class="carte">
     <h2>Réglages de la Chouette</h2>
 
+    <h3>Écoute</h3>
+    <label for="modeEcoute">Qui écoute quand elle touche l’écran ?</label>
+    <select id="modeEcoute">
+      <option value="chouette">La chouette (v3 : micro + API Gemini)</option>
+      <option value="gemini">L’appli Gemini (ancien fonctionnement, lien « ecoute »)</option>
+    </select>
+    <label for="cleApi">Clé API Gemini</label>
+    <input type="password" id="cleApi" autocomplete="off" placeholder="AIza…">
+    <p class="aide">À créer sur aistudio.google.com → « Get API key ». Elle reste sur cet appareil.</p>
+    <label for="modele">Modèle Gemini</label>
+    <select id="modele"></select>
+    <div class="ligne">
+      <button type="button" id="trouverModele">Trouver le bon modèle</button>
+      <button type="button" id="testerGemini">Tester la clé</button>
+    </div>
+    <p class="aide" id="resultatGemini"></p>
+    <label for="silence">Silence avant de couper le micro</label>
+    <select id="silence">
+      <option value="1200">1,2 seconde</option>
+      <option value="1800">1,8 seconde</option>
+      <option value="2500">2,5 secondes</option>
+      <option value="3500">3,5 secondes</option>
+    </select>
+    <p class="aide">Si la chouette la coupe quand elle cherche ses mots, augmentez.</p>
+
+    <h3>Ses proches</h3>
+    <textarea id="contacts" placeholder="Emma (ma fille, ma puce) = 06 12 34 56 78&#10;Aurélie = 06 …&#10;Théo (mon fils) = 06 …"></textarea>
+    <p class="aide">Une personne par ligne : <b>Nom (surnoms) = numéro</b>. Les surnoms sont facultatifs. Les numéros serviront à l’étape 2 ; ils ne sont jamais envoyés à Gemini.</p>
+
+    <h3>Essai sans parler</h3>
+    <label for="phraseEssai">Tapez une phrase comme si elle la disait</label>
+    <input type="text" id="phraseEssai" placeholder="Appelle ma fille sur WhatsApp">
+    <div class="ligne"><button type="button" id="essaiPhrase">Comprendre cette phrase</button></div>
+    <p class="aide">Dernière demande comprise :</p>
+    <pre id="derniere">—</pre>
+
     <h3>Liens MacroDroid</h3>
-    <label for="urlEcoute">Lien « ecoute » (ouvre Gemini)</label>
+    <label for="urlEcoute">Lien « ecoute » (ouvre l’appli Gemini — seulement si « L’appli Gemini » est choisie plus haut)</label>
     <input type="text" id="urlEcoute" placeholder="https://trigger.macrodroid.com/…/ecoute">
     <label for="urlDecrocher">Lien « decrocher » (répond à l’appel + haut-parleur)</label>
     <input type="text" id="urlDecrocher" placeholder="https://trigger.macrodroid.com/…/decrocher">
@@ -243,7 +287,9 @@
 
   /* ---------------- Réglages enregistrés sur l'appareil ---------------- */
   var CLE = 'chouette_v2';
-  var DEFAUT = { urlEcoute: '', urlDecrocher: '', direHeure: true, voix: '', pin: '2580', methodeVoix: 'A', bip: true };
+  var VERSION = 'v3.0';
+  var DEFAUT = { urlEcoute: '', urlDecrocher: '', direHeure: true, voix: '', pin: '2580', methodeVoix: 'A', bip: true,
+                 modeEcoute: 'chouette', cleApi: '', modele: 'gemini-2.5-flash', silence: 1800, contacts: '', derniereErreur: '' };
   var reglages = (function () {
     try { var r = JSON.parse(localStorage.getItem(CLE) || '{}'); var o = {}; for (var k in DEFAUT) o[k] = (k in r) ? r[k] : DEFAUT[k]; return o; }
     catch (e) { return JSON.parse(JSON.stringify(DEFAUT)); }
@@ -252,7 +298,7 @@
 
   var $ = function (id) { return document.getElementById(id); };
   var scene = $('scene'), chouette = $('chouette');
-  var etat = 'repos', minuterieEcoute = null, chronoId = null, finParole = null;
+  var etat = 'repos', minuterieEcoute = null, chronoId = null, finParole = null, minuterieRepos = null;
 
   /* ---------------- Sons ---------------- */
   var audio = null;
@@ -346,11 +392,15 @@
   /* ---------------- États de l'écran ---------------- */
   function montrer(id, oui) { $(id).classList.toggle('masque', !oui); }
   function changerEtat(nouvel, nom) {
+    if (nouvel !== 'ecoute') couperMicro(false);   // un appel qui arrive coupe le micro
     etat = nouvel;
     scene.dataset.etat = nouvel;
-    clearTimeout(minuterieEcoute);
+    clearTimeout(minuterieEcoute); clearTimeout(minuterieRepos);
     var ecoute = nouvel === 'ecoute', appel = nouvel === 'appel', encours = nouvel === 'encours';
-    montrer('ondes', ecoute); montrer('motParle', ecoute); montrer('sousParle', ecoute);
+    // Avec la chouette qui écoute elle-même, « PARLE » n'apparaît qu'une fois le micro ouvert
+    var parleTout = ecoute && reglages.modeEcoute === 'gemini';
+    montrer('ondes', parleTout); montrer('motParle', parleTout); montrer('sousParle', ecoute);
+    if (nouvel !== 'pense') montrer('entendu', false);
     montrer('chouette', !appel && !encours);
     montrer('vueAppel', appel); montrer('vueEnCours', encours);
     if (!ecoute && nouvel !== 'repos') montrer('soustitre', false);
@@ -379,7 +429,9 @@
       changerEtat('encours', $('nomAppel').textContent);
       return;
     }
-    if (etat === 'encours' || etat === 'ecoute') return;
+    // Elle touche pendant qu'elle parle : elle a fini, on envoie tout de suite
+    if (etat === 'ecoute' && micro) { arreterMicro('fini'); return; }
+    if (etat === 'encours' || etat === 'ecoute' || etat === 'pense') return;
 
     changerEtat('ecoute');
     if (reglages.bip) bip(false);
@@ -389,16 +441,227 @@
   }
   function apresParole() {
     if (etat !== 'ecoute') return;
-    appelerLien(reglages.urlEcoute);
-    // Si rien ne se passe, retour au repos après 25 secondes
-    minuterieEcoute = setTimeout(function () { if (etat === 'ecoute') changerEtat('repos'); }, 25000);
+    if (reglages.modeEcoute === 'gemini') {
+      appelerLien(reglages.urlEcoute);
+      // Si rien ne se passe, retour au repos après 25 secondes
+      minuterieEcoute = setTimeout(function () { if (etat === 'ecoute') changerEtat('repos'); }, 25000);
+      return;
+    }
+    // La chouette écoute elle-même : petite marge pour que la voix soit bien finie, puis « ding » et micro
+    setTimeout(function () {
+      if (etat !== 'ecoute') return;
+      bip(true);
+      setTimeout(function () { if (etat === 'ecoute') ouvrirMicro(); }, 350);
+    }, 500);
   }
   scene.addEventListener('click', toucher);
 
   // Quand on revient sur la chouette (Gemini fermé, appel terminé…), elle se remet au repos
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden && etat === 'ecoute') setTimeout(function () { if (etat === 'ecoute') changerEtat('repos'); }, 1200);
+    if (document.hidden && micro) { couperMicro(false); changerEtat('repos'); return; }
+    if (!document.hidden && etat === 'ecoute' && reglages.modeEcoute === 'gemini') setTimeout(function () { if (etat === 'ecoute') changerEtat('repos'); }, 1200);
   });
+
+  /* ---------------- Micro : elle parle, la chouette enregistre ----------------
+     On enregistre le son brut (WAV 16 kHz) et on s'arrête tout seul quand elle se tait. */
+  var micro = null;   // { flux, ctx, src, proc, morceaux, taux, debut, dernierSon, aParle, bruit, mesures }
+  function ouvrirMicro() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { erreurMicro('micro non disponible dans ce navigateur'); return; }
+    navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } })
+      .then(function (flux) {
+        if (etat !== 'ecoute') { flux.getTracks().forEach(function (t) { t.stop(); }); return; }
+        var ctx = new (window.AudioContext || window.webkitAudioContext)();
+        var src = ctx.createMediaStreamSource(flux);
+        var proc = ctx.createScriptProcessor(4096, 1, 1);
+        micro = { flux: flux, ctx: ctx, src: src, proc: proc, morceaux: [], taux: ctx.sampleRate, debut: Date.now(), dernierSon: 0, aParle: false, bruit: 0, mesures: 0 };
+        proc.onaudioprocess = function (e) {
+          if (!micro) return;
+          var d = e.inputBuffer.getChannelData(0);
+          micro.morceaux.push(new Float32Array(d));
+          var s = 0; for (var i = 0; i < d.length; i++) s += d[i] * d[i];
+          var niveau = Math.sqrt(s / d.length), t = Date.now() - micro.debut;
+          if (t < 350) { micro.bruit = (micro.bruit * micro.mesures + niveau) / (micro.mesures + 1); micro.mesures++; return; }
+          var seuil = Math.min(0.06, Math.max(0.012, micro.bruit * 2.5));
+          if (niveau > seuil) { micro.aParle = true; micro.dernierSon = Date.now(); }
+          if (micro.aParle && Date.now() - micro.dernierSon > Number(reglages.silence || 1800)) arreterMicro('fini');
+          else if (!micro.aParle && t > 8000) arreterMicro('rien');
+          else if (t > 20000) arreterMicro(micro.aParle ? 'fini' : 'rien');
+        };
+        src.connect(proc); proc.connect(ctx.destination);
+        montrer('ondes', true); montrer('motParle', true); montrer('sousParle', true);
+        $('sousParle').textContent = 'Je t’écoute…';
+      })
+      .catch(function (e) { erreurMicro((e && e.name) || String(e)); });
+  }
+  function couperMicro() {
+    if (!micro) return null;
+    var m = micro; micro = null;
+    try { m.proc.onaudioprocess = null; m.src.disconnect(); m.proc.disconnect(); } catch (e) {}
+    try { m.flux.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {}
+    try { m.ctx.close(); } catch (e) {}
+    return m;
+  }
+  function arreterMicro(raison) {
+    var m = couperMicro();
+    if (!m) return;
+    if (raison === 'rien' || !m.aParle) { repondre('Je n’ai rien entendu. Touche l’écran quand tu veux me parler.'); return; }
+    var wav = versWav(m.morceaux, m.taux);
+    comprendre({ audio: enBase64(wav) });
+  }
+  function erreurMicro(detail) {
+    noterErreur('Micro : ' + detail);
+    repondre('Je n’arrive pas à utiliser le micro. Demande à la famille de vérifier mes réglages.');
+  }
+
+  function versWav(morceaux, tauxSource) {
+    var total = 0; morceaux.forEach(function (m) { total += m.length; });
+    var tout = new Float32Array(total), o = 0;
+    morceaux.forEach(function (m) { tout.set(m, o); o += m.length; });
+    var cible = 16000, ratio = tauxSource / cible, n = Math.floor(total / ratio);
+    var buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    function ecrire(s, pos) { for (var i = 0; i < s.length; i++) v.setUint8(pos + i, s.charCodeAt(i)); }
+    ecrire('RIFF', 0); v.setUint32(4, 36 + n * 2, true); ecrire('WAVE', 8); ecrire('fmt ', 12);
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, cible, true); v.setUint32(28, cible * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    ecrire('data', 36); v.setUint32(40, n * 2, true);
+    for (var i = 0; i < n; i++) {
+      var a = Math.floor(i * ratio), b = Math.min(total, Math.floor((i + 1) * ratio)), somme = 0, c = 0;
+      for (var k = a; k < b; k++) { somme += tout[k]; c++; }
+      var x = c ? somme / c : tout[Math.min(a, total - 1)];
+      x = Math.max(-1, Math.min(1, x));
+      v.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7FFF, true);
+    }
+    return buf;
+  }
+  function enBase64(buf) {
+    var u = new Uint8Array(buf), s = '', pas = 0x8000;
+    for (var i = 0; i < u.length; i += pas) s += String.fromCharCode.apply(null, u.subarray(i, i + pas));
+    return btoa(s);
+  }
+
+  /* ---------------- Ses proches ----------------
+     Une ligne par personne :  Emma (ma fille, ma puce) = 06 12 34 56 78 */
+  function listeContacts() {
+    return String(reglages.contacts || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).map(function (l) {
+      var numero = '', i = l.indexOf('=');
+      if (i >= 0) { numero = l.slice(i + 1).trim(); l = l.slice(0, i).trim(); }
+      var surnoms = '', m = l.match(/^(.*?)\((.*)\)\s*$/);
+      if (m) { l = m[1].trim(); surnoms = m[2].trim(); }
+      return { nom: l, surnoms: surnoms, numero: numero };
+    });
+  }
+  function trouverContact(nom) {
+    if (!nom) return null;
+    var cle = String(nom).toLowerCase().trim();
+    return listeContacts().filter(function (c) { return c.nom.toLowerCase() === cle; })[0] || null;
+  }
+
+  /* ---------------- Comprendre : on envoie sa phrase à l'API Gemini ---------------- */
+  var GEMINI = 'https://generativelanguage.googleapis.com/v1beta/';
+  function nomModele() { return String(reglages.modele || DEFAUT.modele).replace(/^models\//, ''); }
+
+  function consigne() {
+    var proches = listeContacts().map(function (c) { return '- ' + c.nom + (c.surnoms ? ' (' + c.surnoms + ')' : ''); }).join('\n') || '(aucun proche enregistré)';
+    return [
+      'Tu es « la chouette », l’assistant vocal d’une dame âgée qui voit de moins en moins bien et a du mal à se servir de ses mains.',
+      'Tu reçois ce qu’elle vient de dire : un enregistrement audio en français, ou parfois un texte.',
+      '',
+      'Ses proches (nom officiel, puis entre parenthèses d’autres façons de les appeler) :',
+      proches,
+      '',
+      'Réponds UNIQUEMENT par un objet JSON de cette forme exacte :',
+      '{"entendu":"","action":"","contact":"","canal":"","message":"","reponse":""}',
+      '',
+      '- entendu : ce qu’elle a dit, mot pour mot.',
+      '- action : une seule valeur parmi appeler, message, lire_messages, heure, question, incompris.',
+      '  appeler = elle veut téléphoner à quelqu’un. message = elle veut envoyer un message. lire_messages = elle veut entendre ses messages reçus.',
+      '  heure = elle demande l’heure ou la date. question = toute autre demande ou conversation. incompris = silence, bruit, phrase sans sens.',
+      '- contact : le nom officiel EXACT d’un proche de la liste. Accepte surnoms, liens de parenté et noms mal prononcés s’il n’y a aucun doute.',
+      '  S’il y a un doute entre deux personnes, ou si la personne n’est pas dans la liste, mets "".',
+      '- canal : "whatsapp" seulement si elle parle de WhatsApp ; sinon "telephone" pour appeler et message ; "" pour les autres actions.',
+      '- message : pour l’action message, le texte à envoyer, remis au propre (majuscule, ponctuation), sans « dis-lui que » ni « envoie à » ; sinon "".',
+      '- reponse : une phrase courte, simple et chaleureuse, en la tutoyant, faite pour être lue à voix haute (pas d’émoji, pas de liste, pas de symbole, pas de markdown).',
+      '  Pour question : la réponse en une à trois phrases courtes. Si elle demande une information du jour (météo, actualités, horaires), dis gentiment que tu ne peux pas encore le savoir.',
+      '  Pour appeler ou message sans contact trouvé : dis que tu ne trouves pas cette personne parmi ses proches et demande-lui de redire le nom.',
+      '  Pour incompris : demande-lui gentiment de toucher l’écran et de redire.',
+      '',
+      'Nous sommes ' + phraseHeure().replace(/^Il est /, 'à ').replace('. Nous sommes ', ', le ')
+    ].join('\n');
+  }
+
+  function comprendre(entree) {
+    if (!reglages.cleApi) { noterErreur('Pas de clé API Gemini'); repondre('Je ne suis pas encore réglée. Demande à la famille.'); return; }
+    changerEtat('pense');
+    $('soustitre').textContent = 'Un instant…'; montrer('soustitre', true);
+    var morceau = entree.audio ? { inlineData: { mimeType: 'audio/wav', data: entree.audio } } : { text: entree.texte };
+    var config = { temperature: 0.2, responseMimeType: 'application/json' };
+    if (/2\.5-flash/.test(nomModele())) config.thinkingConfig = { thinkingBudget: 0 };   // réponse plus rapide
+    var corps = { systemInstruction: { parts: [{ text: consigne() }] }, contents: [{ role: 'user', parts: [morceau] }], generationConfig: config };
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var limite = setTimeout(function () { if (ctrl) ctrl.abort(); }, 25000);
+    var debut = Date.now();
+    fetch(GEMINI + 'models/' + encodeURIComponent(nomModele()) + ':generateContent?key=' + encodeURIComponent(reglages.cleApi), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps), signal: ctrl ? ctrl.signal : undefined
+    })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, statut: r.status, j: j }; }); })
+      .then(function (x) {
+        clearTimeout(limite);
+        if (!x.ok) throw new Error('Gemini ' + x.statut + ' : ' + ((x.j && x.j.error && x.j.error.message) || 'erreur'));
+        var texte = texteReponse(x.j);
+        var o = lireJSON(texte);
+        if (!o) throw new Error('Réponse illisible : ' + texte.slice(0, 200));
+        o._duree = ((Date.now() - debut) / 1000).toFixed(1) + ' s';
+        agir(o);
+      })
+      .catch(function (e) {
+        clearTimeout(limite);
+        noterErreur(e && e.message ? e.message : String(e));
+        var reseau = (e && (e.name === 'AbortError' || e.name === 'TypeError'));
+        repondre(reseau ? 'Je n’arrive pas à joindre internet. Réessaie dans un petit moment.' : 'J’ai eu un petit souci. Réessaie dans un petit moment.');
+      });
+  }
+  function texteReponse(j) {
+    try { return (j.candidates[0].content.parts || []).map(function (p) { return p.text || ''; }).join(''); } catch (e) { return ''; }
+  }
+  function lireJSON(t) {
+    t = String(t || '').replace(/^\s*```(?:json)?/i, '').replace(/```\s*$/, '').trim();
+    try { return JSON.parse(t); } catch (e) {}
+    var a = t.indexOf('{'), b = t.lastIndexOf('}');
+    if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch (e) {} }
+    return null;
+  }
+
+  /* ---------------- Agir ----------------
+     Étape 1 (v3.0) : la chouette dit ce qu'elle a compris, mais ne déclenche encore rien. */
+  var ESSAI = true;
+  function agir(o) {
+    $('derniere').textContent = JSON.stringify(o, null, 2);
+    if (o.entendu) { $('entendu').textContent = '« ' + o.entendu + ' »'; montrer('entendu', true); }
+    var c = trouverContact(o.contact), nom = c ? c.nom : '';
+    var wa = o.canal === 'whatsapp';
+    var phrase, action = false;
+    if (o.action === 'appeler' && nom) { phrase = 'J’appelle ' + nom + (wa ? ' sur WhatsApp' : '') + '.'; action = true; }
+    else if (o.action === 'message' && nom && o.message) { phrase = 'J’envoie ' + (wa ? 'sur WhatsApp ' : '') + 'à ' + nom + ' : ' + o.message; action = true; }
+    else if (o.action === 'lire_messages') { phrase = 'Je vais te lire tes messages.'; action = true; }
+    else if (o.action === 'heure') phrase = phraseHeure();
+    else phrase = o.reponse || 'Je n’ai pas bien compris. Touche l’écran et redis-moi.';
+    if (action && ESSAI) phrase += ' Pour l’instant, c’est un essai : je ne fais rien.';
+    repondre(phrase);
+  }
+
+  // La chouette dit une phrase, puis retourne au repos
+  function repondre(phrase) {
+    if (etat !== 'pense') changerEtat('pense');
+    parler(phrase, function () {
+      minuterieRepos = setTimeout(function () { if (etat === 'pense') changerEtat('repos'); }, 2000);
+    });
+  }
+
+  function noterErreur(texte) {
+    var d = new Date();
+    reglages.derniereErreur = d.toLocaleString('fr-FR') + ' — ' + texte;
+    sauver();
+  }
 
   /* ---------------- Commandes reçues de MacroDroid ----------------
      MacroDroid peut afficher un état en ouvrant la page avec :
@@ -472,7 +735,16 @@
   function ouvrirReglages() {
     var interfaceFully = !!(window.fully && typeof fully.textToSpeech === 'function');
     $('diag').innerHTML = 'Interface JavaScript de Fully : <b>' + (interfaceFully ? 'active ✓' : 'NON détectée ✗ (activer « Enable JavaScript Interface »)') + '</b><br>' +
-      'Voix du navigateur : ' + (('speechSynthesis' in window) ? 'disponible' : 'absente') + '<br>Version : v2.4';
+      'Voix du navigateur : ' + (('speechSynthesis' in window) ? 'disponible' : 'absente') + '<br>' +
+      'Micro : ' + ((navigator.mediaDevices && navigator.mediaDevices.getUserMedia) ? 'disponible' : 'absent ✗') + '<br>' +
+      'Dernière erreur : ' + (reglages.derniereErreur ? reglages.derniereErreur.replace(/</g, '&lt;') : 'aucune') + '<br>' +
+      'Version : ' + VERSION;
+    $('modeEcoute').value = reglages.modeEcoute;
+    $('cleApi').value = reglages.cleApi;
+    remplirModeles([nomModele()], nomModele());
+    $('silence').value = String(reglages.silence);
+    $('contacts').value = reglages.contacts;
+    $('resultatGemini').textContent = '';
     $('urlEcoute').value = reglages.urlEcoute;
     $('urlDecrocher').value = reglages.urlDecrocher;
     $('direHeure').checked = !!reglages.direHeure;
@@ -482,7 +754,71 @@
     remplirVoix();
     montrer('fenReglages', true);
   }
+  function lireChampsGemini() {
+    reglages.modeEcoute = $('modeEcoute').value;
+    reglages.cleApi = $('cleApi').value.trim();
+    if ($('modele').value) reglages.modele = $('modele').value;
+    reglages.silence = Number($('silence').value) || 1800;
+    reglages.contacts = $('contacts').value;
+  }
+  function remplirModeles(liste, choisi) {
+    var sel = $('modele');
+    if (liste.indexOf(choisi) < 0) liste.unshift(choisi);
+    sel.innerHTML = liste.map(function (n) { return '<option value="' + n + '"' + (n === choisi ? ' selected' : '') + '>' + n + '</option>'; }).join('');
+  }
+  // Cherche dans le compte Google le meilleur modèle « flash » disponible (rapide et peu cher)
+  $('trouverModele').addEventListener('click', function () {
+    var cle = $('cleApi').value.trim();
+    if (!cle) { $('resultatGemini').textContent = 'Collez d’abord la clé API.'; return; }
+    $('resultatGemini').textContent = 'Recherche…';
+    fetch(GEMINI + 'models?pageSize=200&key=' + encodeURIComponent(cle))
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) throw new Error(j.error.message);
+        var tous = (j.models || []).filter(function (m) { return (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0; })
+          .map(function (m) { return m.name.replace(/^models\//, ''); });
+        var bons = tous.filter(function (n) { return /^gemini-[\d.]+-flash/.test(n) && !/image|tts|live|audio|lite|embed|exp|think|robot|computer/.test(n); });
+        function version(n) { var m = n.match(/^gemini-([\d.]+)/); return m ? parseFloat(m[1]) : 0; }
+        bons.sort(function (a, b) {
+          var pa = /preview/.test(a), pb = /preview/.test(b);
+          if (pa !== pb) return pa ? 1 : -1;            // les versions stables d'abord
+          var d = version(b) - version(a); if (d) return d;
+          return a.length - b.length;
+        });
+        if (!bons.length) throw new Error('aucun modèle « flash » trouvé');
+        remplirModeles(tous, bons[0]);
+        $('resultatGemini').textContent = 'Modèle choisi : ' + bons[0] + '. Pensez à Enregistrer.';
+      })
+      .catch(function (e) { $('resultatGemini').textContent = 'Erreur : ' + (e.message || e); });
+  });
+  $('testerGemini').addEventListener('click', function () {
+    var cle = $('cleApi').value.trim(), modele = String($('modele').value || DEFAUT.modele);
+    if (!cle) { $('resultatGemini').textContent = 'Collez d’abord la clé API.'; return; }
+    $('resultatGemini').textContent = 'Test en cours…';
+    var debut = Date.now();
+    fetch(GEMINI + 'models/' + encodeURIComponent(modele) + ':generateContent?key=' + encodeURIComponent(cle), {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Réponds seulement : La chouette est prête.' }] }] })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) throw new Error(j.error.message);
+        var t = texteReponse(j).trim();
+        $('resultatGemini').textContent = '✓ ' + modele + ' répond en ' + ((Date.now() - debut) / 1000).toFixed(1) + ' s : « ' + t + ' »';
+        parler(t);
+      })
+      .catch(function (e) { $('resultatGemini').textContent = 'Erreur : ' + (e.message || e); });
+  });
+  $('essaiPhrase').addEventListener('click', function () {
+    var p = $('phraseEssai').value.trim();
+    if (!p) return;
+    lireChampsGemini(); sauver();
+    montrer('fenReglages', false);
+    comprendre({ texte: p });
+  });
+
   $('enregistrer').addEventListener('click', function () {
+    lireChampsGemini();
     reglages.urlEcoute = $('urlEcoute').value.trim();
     reglages.urlDecrocher = $('urlDecrocher').value.trim();
     reglages.direHeure = $('direHeure').checked;
